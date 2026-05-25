@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 from urllib.parse import urlparse
 
 from annotated_types import Ge
-from pydantic import AfterValidator, DirectoryPath, Field, PostgresDsn
+from pydantic import AfterValidator, DirectoryPath, Field, PostgresDsn, model_validator
 from pydantic_ai.models import Model, infer_model, parse_model_id
 from pydantic_ai.providers.gateway import gateway_provider
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -316,8 +316,20 @@ class Settings(BaseSettings):
     S3_FILES_BUCKET_NAME: str = "polar-s3"
     S3_FILES_PUBLIC_BUCKET_NAME: str = "polar-s3-public"
     S3_FILES_PRESIGN_TTL: int = 3600  # 60 minutes
-    S3_FILES_DOWNLOAD_SECRET: str = "supersecret"
+    S3_FILES_DOWNLOAD_SECRET: str = ""
     S3_FILES_DOWNLOAD_SALT: str = "saltysalty"
+
+    @model_validator(mode="after")
+    def validate_download_secret(self) -> "Settings":
+        _known_weak = {"supersecret", ""}
+        if self.S3_FILES_DOWNLOAD_SECRET in _known_weak and not self.TESTING:
+            raise ValueError(
+                "S3_FILES_DOWNLOAD_SECRET must be set to a strong random value. "
+                "The default is publicly known and allows forging file download "
+                "tokens. Generate one with: "
+                "python -c \"import secrets; print(secrets.token_hex(32))\""
+            )
+        return self
     # Override to http://127.0.0.1:9000 in .env during development
     S3_ENDPOINT_URL: str | None = None
 
