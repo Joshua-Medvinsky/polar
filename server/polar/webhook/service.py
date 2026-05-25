@@ -25,6 +25,7 @@ from polar.email.schemas import EmailAdapter
 from polar.email.sender import enqueue_email_template
 from polar.exceptions import PolarError, PolarRequestValidationError, ResourceNotFound
 from polar.kit.crypto import generate_token
+from polar.kit.http import UnsafeCrawlableUrl, validate_crawlable_url
 from polar.kit.db.postgres import AsyncSession
 from polar.kit.pagination import PaginationParams
 from polar.kit.utils import utc_now
@@ -151,6 +152,20 @@ class WebhookService:
             secret = create_schema.secret
         else:
             secret = generate_token(prefix=WEBHOOK_SECRET_PREFIX)
+
+        try:
+            await validate_crawlable_url(str(create_schema.url))
+        except UnsafeCrawlableUrl as exc:
+            raise PolarRequestValidationError(
+                [
+                    {
+                        "type": "value_error",
+                        "loc": ("body", "url"),
+                        "msg": str(exc),
+                        "input": str(create_schema.url),
+                    }
+                ]
+            ) from exc
 
         endpoint = await repository.create(
             WebhookEndpoint(
